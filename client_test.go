@@ -18,7 +18,11 @@ func (*clientSnapshotStub) Read(context.Context, string) (json.RawMessage, bool,
 	return nil, false, io.ErrUnexpectedEOF
 }
 
-func (*clientSnapshotStub) Write(context.Context, string, json.RawMessage) error {
+func (*clientSnapshotStub) Write(
+	context.Context,
+	string,
+	json.RawMessage,
+) error {
 	return io.ErrUnexpectedEOF
 }
 
@@ -43,7 +47,7 @@ func TestNewClient(t *testing.T) {
 			httpClient := &http.Client{}
 			var calls []string
 
-			got, err := newClient(cfg, func(settings *Config) (*url.URL, error) {
+			prepare := func(settings *Config) (*url.URL, error) {
 				calls = append(calls, "prepare")
 				if !reflect.DeepEqual(*settings, cfg) {
 					t.Fatal("configuration preparation input changed")
@@ -54,7 +58,8 @@ func TestNewClient(t *testing.T) {
 				settings.APIVersion = "v2"
 
 				return origin, nil
-			}, func(settings snapshot.Config, isSynthetic bool) (snapshot.Store, error) {
+			}
+			newSnapshot := func(settings snapshot.Config, isSynthetic bool) (snapshot.Store, error) {
 				calls = append(calls, "snapshot")
 				if !reflect.DeepEqual(settings, cfg.Snapshot) || isSynthetic != cfg.IsSynthetic {
 					t.Fatal("snapshot factory arguments changed")
@@ -64,7 +69,8 @@ func TestNewClient(t *testing.T) {
 				}
 
 				return store, nil
-			}, func(settings Config) (*http.Client, error) {
+			}
+			newHTTP := func(settings Config) (*http.Client, error) {
 				calls = append(calls, "HTTP")
 				if settings.APIVersion != "v2" || settings.Token != cfg.Token || settings.KVStore != cfg.KVStore {
 					t.Fatal("HTTP client did not receive prepared configuration")
@@ -74,6 +80,12 @@ func TestNewClient(t *testing.T) {
 				}
 
 				return httpClient, nil
+			}
+
+			got, err := newClient(cfg, clientDependencies{
+				prepare:     prepare,
+				newSnapshot: newSnapshot,
+				newHTTP:     newHTTP,
 			})
 			wantCalls := []string{"prepare", "snapshot", "HTTP"}
 			if scenario == "prepare" {
@@ -92,7 +104,11 @@ func TestNewClient(t *testing.T) {
 				return
 			}
 			if err != nil || got == nil || got.base != origin || got.dataPath != "/v2/team/store/data/" || got.apiVersion != "v2" || got.token != cfg.Token || got.http != httpClient || got.snapshot != store || got.isSynthetic != cfg.IsSynthetic {
-				t.Fatalf("initialized client: %+v error=%v", got, err)
+				t.Fatalf(
+					"initialized client: %+v error=%v",
+					got,
+					err,
+				)
 			}
 		})
 	}

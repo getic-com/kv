@@ -24,7 +24,13 @@ func TestDecodeTokenRenewal(t *testing.T) {
 		t.Run(tc.body, func(t *testing.T) {
 			got, err := decodeTokenRenewal(strings.NewReader(tc.body))
 			if got != tc.want || !errors.Is(err, tc.err) {
-				t.Fatalf("result=%+v %v want=%+v %v", got, err, tc.want, tc.err)
+				t.Fatalf(
+					"result=%+v %v want=%+v %v",
+					got,
+					err,
+					tc.want,
+					tc.err,
+				)
 			}
 
 			if tc.body == "{" && !errors.Is(err, io.ErrUnexpectedEOF) {

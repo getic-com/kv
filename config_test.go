@@ -12,15 +12,20 @@ import (
 func TestConfigPrepare(t *testing.T) {
 	for _, version := range []string{"", "v2"} {
 		cfg := Config{IsSynthetic: true, Address: "https://vault.example/", Token: "synthetic", KVStore: "store", Timeout: time.Second, APIVersion: version, Snapshot: Snapshot{Target: "snapshot.json"}}
-		origin, err := cfg.prepareWithPath(func(string) bool {
+		origin, err := cfg.prepareWithPath(pathValidation{pathValid: func(string) bool {
 			return true
-		})
+		}})
 		wantVersion := version
 		if wantVersion == "" {
 			wantVersion = "v1"
 		}
 		if err != nil || origin == nil || origin.String() != cfg.Address || cfg.APIVersion != wantVersion {
-			t.Fatalf("prepared configuration: version=%s origin=%v error=%v", cfg.APIVersion, origin, err)
+			t.Fatalf(
+				"prepared configuration: version=%s origin=%v error=%v",
+				cfg.APIVersion,
+				origin,
+				err,
+			)
 		}
 	}
 }
@@ -57,11 +62,15 @@ func TestConfigValidation(t *testing.T) {
 				cfg.Snapshot.Target, want = "", ErrMissingSnapshotTarget
 			}
 
-			origin, err := cfg.validateWithPath(func(path string) bool {
+			origin, err := cfg.validateWithPath(pathValidation{pathValid: func(path string) bool {
 				return path != "invalid-store" && path != "invalid-api"
-			})
+			}})
 			if !errors.Is(err, want) || err != nil && origin != nil || err == nil && (origin == nil || origin.String() != cfg.Address) {
-				t.Fatalf("configuration validation: origin=%v error=%v", origin, err)
+				t.Fatalf(
+					"configuration validation: origin=%v error=%v",
+					origin,
+					err,
+				)
 			}
 		})
 	}
@@ -84,7 +93,11 @@ func TestValidateOrigin(t *testing.T) {
 
 		err = validateOrigin(origin)
 		if tc.valid && err != nil || !tc.valid && err != ErrInvalidAddress {
-			t.Fatalf("origin %q: %v", tc.value, err)
+			t.Fatalf(
+				"origin %q: %v",
+				tc.value,
+				err,
+			)
 		}
 	}
 }

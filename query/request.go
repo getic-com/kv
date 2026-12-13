@@ -12,7 +12,12 @@ const (
 	vaultTokenHeader   = "X-Vault-Token"
 )
 
-func SecretEndpoint(base *url.URL, dataPath, path string, version int) *url.URL {
+func SecretEndpoint(
+	base *url.URL,
+	dataPath string,
+	path string,
+	version int,
+) *url.URL {
 	endpoint := *base
 	endpoint.Path = dataPath + path
 
@@ -31,7 +36,10 @@ func Send(
 	endpoint *url.URL,
 ) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(
-		ctx, method, endpoint.String(), nil,
+		ctx,
+		method,
+		endpoint.String(),
+		nil,
 	)
 	if err != nil {
 		return nil, &operationError{operation: ErrCreateRequest, cause: err}

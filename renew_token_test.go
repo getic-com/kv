@@ -18,7 +18,13 @@ func TestRenewToken(t *testing.T) {
 		client := Client{base: &url.URL{Host: "vault.example"}, apiVersion: "v2", token: "synthetic", http: &http.Client{}}
 		want := token_renew.TokenRenewal{LeaseDuration: 3600, Renewable: true}
 		calls := 0
-		got, err := client.renewTokenWith(ctx, func(gotCtx context.Context, base *url.URL, apiVersion string, httpClient *http.Client, token string) (token_renew.TokenRenewal, error) {
+		got, err := client.renewTokenWith(ctx, tokenRenewalDependencies{renew: func(
+			gotCtx context.Context,
+			base *url.URL,
+			apiVersion string,
+			httpClient *http.Client,
+			token string,
+		) (token_renew.TokenRenewal, error) {
 			calls++
 			if gotCtx != ctx || base != client.base || apiVersion != client.apiVersion || httpClient != client.http || token != client.token {
 				t.Fatal("token renewal arguments changed")
@@ -28,9 +34,13 @@ func TestRenewToken(t *testing.T) {
 			}
 
 			return want, nil
-		})
+		}})
 		if err != renewErr || calls != 1 || err == nil && got != want || err != nil && got != (token_renew.TokenRenewal{}) {
-			t.Fatalf("token renewal delegation: calls=%d error=%v", calls, err)
+			t.Fatalf(
+				"token renewal delegation: calls=%d error=%v",
+				calls,
+				err,
+			)
 		}
 	}
 }

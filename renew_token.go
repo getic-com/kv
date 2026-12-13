@@ -13,9 +13,25 @@ func (c *Client) RenewToken(ctx context.Context) (token_renew.TokenRenewal, erro
 		return token_renew.TokenRenewal{}, ErrSnapshotTokenRenewal
 	}
 
-	return c.renewTokenWith(ctx, token_renew.Renew)
+	return c.renewTokenWith(ctx, tokenRenewalDependencies{renew: token_renew.Renew})
 }
 
-func (c *Client) renewTokenWith(ctx context.Context, renew func(context.Context, *url.URL, string, *http.Client, string) (token_renew.TokenRenewal, error)) (token_renew.TokenRenewal, error) {
-	return renew(ctx, c.base, c.apiVersion, c.http, c.token)
+type tokenRenewalDependencies struct {
+	renew func(
+		context.Context,
+		*url.URL,
+		string,
+		*http.Client,
+		string,
+	) (token_renew.TokenRenewal, error)
+}
+
+func (c *Client) renewTokenWith(ctx context.Context, deps tokenRenewalDependencies) (token_renew.TokenRenewal, error) {
+	return deps.renew(
+		ctx,
+		c.base,
+		c.apiVersion,
+		c.http,
+		c.token,
+	)
 }

@@ -15,10 +15,18 @@ type redisStore struct {
 }
 
 func newRedis(cfg Config, isSynthetic bool) (*redisStore, error) {
-	return newRedisWith(cfg, isSynthetic, newSnapshotCipher)
+	return newRedisWith(
+		cfg,
+		isSynthetic,
+		cipherDependencies{createCipher: newSnapshotCipher},
+	)
 }
 
-func newRedisWith(cfg Config, isSynthetic bool, createCipher func([]byte, bool) (cipher.AEAD, error)) (*redisStore, error) {
+func newRedisWith(
+	cfg Config,
+	isSynthetic bool,
+	deps cipherDependencies,
+) (*redisStore, error) {
 	if strings.TrimSpace(cfg.Target) == "" {
 		return nil, ErrMissingTarget
 	}
@@ -27,7 +35,7 @@ func newRedisWith(cfg Config, isSynthetic bool, createCipher func([]byte, bool) 
 		return nil, ErrMissingRedisPool
 	}
 
-	encryption, err := createCipher(cfg.EncryptionKey, isSynthetic)
+	encryption, err := deps.createCipher(cfg.EncryptionKey, isSynthetic)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +48,11 @@ func (s *redisStore) Read(ctx context.Context, key string) (json.RawMessage, boo
 		return nil, false, err
 	}
 
-	contents, found, err := s.pool.HGet(ctx, s.target, key)
+	contents, found, err := s.pool.HGet(
+		ctx,
+		s.target,
+		key,
+	)
 	if err != nil {
 		return nil, false, &operationError{operation: ErrReadRedis, cause: err}
 	}
@@ -54,7 +66,12 @@ func (s *redisStore) Read(ctx context.Context, key string) (json.RawMessage, boo
 	}
 
 	if s.cipher != nil {
-		contents, err = s.cipher.Open(nil, nil, contents, nil)
+		contents, err = s.cipher.Open(
+			nil,
+			nil,
+			contents,
+			nil,
+		)
 		if err != nil {
 			return nil, false, &operationError{operation: ErrDecrypt, cause: err}
 		}
@@ -71,7 +88,11 @@ func (s *redisStore) Read(ctx context.Context, key string) (json.RawMessage, boo
 	return contents, true, nil
 }
 
-func (s *redisStore) Write(ctx context.Context, key string, value json.RawMessage) error {
+func (s *redisStore) Write(
+	ctx context.Context,
+	key string,
+	value json.RawMessage,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -83,10 +104,20 @@ func (s *redisStore) Write(ctx context.Context, key string, value json.RawMessag
 	contents := []byte(value)
 
 	if s.cipher != nil {
-		contents = s.cipher.Seal(nil, nil, contents, nil)
+		contents = s.cipher.Seal(
+			nil,
+			nil,
+			contents,
+			nil,
+		)
 	}
 
-	if err := s.pool.HSet(ctx, s.target, key, contents); err != nil {
+	if err := s.pool.HSet(
+		ctx,
+		s.target,
+		key,
+		contents,
+	); err != nil {
 		return &operationError{operation: ErrWriteRedis, cause: err}
 	}
 

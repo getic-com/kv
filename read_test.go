@@ -14,15 +14,27 @@ import (
 
 type readSnapshotStub struct {
 	read  func(context.Context, string) (json.RawMessage, bool, error)
-	write func(context.Context, string, json.RawMessage) error
+	write func(
+		context.Context,
+		string,
+		json.RawMessage,
+	) error
 }
 
 func (s readSnapshotStub) Read(ctx context.Context, key string) (json.RawMessage, bool, error) {
 	return s.read(ctx, key)
 }
 
-func (s readSnapshotStub) Write(ctx context.Context, key string, contents json.RawMessage) error {
-	return s.write(ctx, key, contents)
+func (s readSnapshotStub) Write(
+	ctx context.Context,
+	key string,
+	contents json.RawMessage,
+) error {
+	return s.write(
+		ctx,
+		key,
+		contents,
+	)
 }
 
 func TestRead(t *testing.T) {
@@ -53,7 +65,11 @@ func TestRead(t *testing.T) {
 
 					return json.RawMessage("cached response"), cached, nil
 				},
-				write: func(got context.Context, key string, contents json.RawMessage) error {
+				write: func(
+					got context.Context,
+					key string,
+					contents json.RawMessage,
+				) error {
 					calls = append(calls, "snapshot write")
 					if got != ctx || key != endpoint.String() || string(contents) != "network response" || destination != "decoded" {
 						t.Fatal("snapshot was written before successful decoding or with different data")
@@ -67,60 +83,75 @@ func TestRead(t *testing.T) {
 			}
 
 			secret := Secret{Path: "path"}
-			err := client.readWith(ctx, secret, &destination, readOperations{
-				prepare: func(got *Secret) error {
-					calls = append(calls, "prepare")
-					if *got != secret {
-						t.Fatal("secret preparation input changed")
-					}
-					if scenario == "prepare" {
-						return io.ErrUnexpectedEOF
-					}
-					got.Version = 3
+			err := client.readWith(
+				ctx,
+				secret,
+				&destination,
+				readOperations{
+					prepare: func(got *Secret) error {
+						calls = append(calls, "prepare")
+						if *got != secret {
+							t.Fatal("secret preparation input changed")
+						}
+						if scenario == "prepare" {
+							return io.ErrUnexpectedEOF
+						}
+						got.Version = 3
 
-					return nil
+						return nil
+					},
+					endpoint: func(
+						base *url.URL,
+						dataPath string,
+						path string,
+						version int,
+					) *url.URL {
+						calls = append(calls, "endpoint")
+						if base != client.base || dataPath != client.dataPath || path != "path" || version != 3 {
+							t.Fatal("endpoint factory did not receive the prepared secret")
+						}
+
+						return endpoint
+					},
+					decode: func(body io.Reader, target any) error {
+						calls = append(calls, "decode")
+						contents, err := io.ReadAll(body)
+						if err != nil {
+							t.Fatal(err)
+						}
+
+						want := "network response"
+						if cached {
+							want = "cached response"
+						}
+						if target != &destination || string(contents) != want {
+							t.Fatal("response decoder arguments changed")
+						}
+						if scenario == "cached decode" || scenario == "network decode" {
+							return io.ErrUnexpectedEOF
+						}
+						destination = "decoded"
+
+						return nil
+					},
+					fetch: func(
+						got context.Context,
+						httpClient *http.Client,
+						token string,
+						selected *url.URL,
+					) ([]byte, error) {
+						calls = append(calls, "fetch")
+						if got != ctx || httpClient != client.http || token != client.token || selected != endpoint {
+							t.Fatal("Vault request arguments changed")
+						}
+						if scenario == "fetch" {
+							return nil, io.ErrUnexpectedEOF
+						}
+
+						return []byte("network response"), nil
+					},
 				},
-				endpoint: func(base *url.URL, dataPath, path string, version int) *url.URL {
-					calls = append(calls, "endpoint")
-					if base != client.base || dataPath != client.dataPath || path != "path" || version != 3 {
-						t.Fatal("endpoint factory did not receive the prepared secret")
-					}
-
-					return endpoint
-				},
-				decode: func(body io.Reader, target any) error {
-					calls = append(calls, "decode")
-					contents, err := io.ReadAll(body)
-					if err != nil {
-						t.Fatal(err)
-					}
-
-					want := "network response"
-					if cached {
-						want = "cached response"
-					}
-					if target != &destination || string(contents) != want {
-						t.Fatal("response decoder arguments changed")
-					}
-					if scenario == "cached decode" || scenario == "network decode" {
-						return io.ErrUnexpectedEOF
-					}
-					destination = "decoded"
-
-					return nil
-				},
-				fetch: func(got context.Context, httpClient *http.Client, token string, selected *url.URL) ([]byte, error) {
-					calls = append(calls, "fetch")
-					if got != ctx || httpClient != client.http || token != client.token || selected != endpoint {
-						t.Fatal("Vault request arguments changed")
-					}
-					if scenario == "fetch" {
-						return nil, io.ErrUnexpectedEOF
-					}
-
-					return []byte("network response"), nil
-				},
-			})
+			)
 			wantCalls := []string{"prepare", "endpoint", "snapshot read", "fetch", "decode", "snapshot write"}
 			wantErr := error(io.ErrUnexpectedEOF)
 			switch scenario {
@@ -145,7 +176,11 @@ func TestRead(t *testing.T) {
 				wantCalls = wantCalls[:5]
 			}
 			if !errors.Is(err, wantErr) || !reflect.DeepEqual(calls, wantCalls) || secret.Version != 0 {
-				t.Fatalf("read lifecycle: calls=%v error=%v", calls, err)
+				t.Fatalf(
+					"read lifecycle: calls=%v error=%v",
+					calls,
+					err,
+				)
 			}
 			if scenario == "snapshot only" && !strings.Contains(err.Error(), secret.Path) {
 				t.Fatal("missing snapshot error omitted the selected path")
@@ -159,24 +194,33 @@ func TestSnapshotKey(t *testing.T) {
 		client := Client{base: &url.URL{Host: "base"}, dataPath: "/data/"}
 		endpoint := &url.URL{Scheme: "https", Host: "vault.example", Path: "/key", RawQuery: "version=4"}
 		calls := 0
-		key, err := client.snapshotKeyWith(Secret{Path: "selected"}, func(secret *Secret) error {
+		key, err := client.snapshotKeyWith(Secret{Path: "selected"}, snapshotKeyDependencies{prepare: func(secret *Secret) error {
 			secret.Version = 4
 
 			return prepareErr
-		}, func(base *url.URL, dataPath, path string, version int) *url.URL {
+		}, endpoint: func(
+			base *url.URL,
+			dataPath string,
+			path string,
+			version int,
+		) *url.URL {
 			calls++
 			if base != client.base || dataPath != client.dataPath || path != "selected" || version != 4 {
 				t.Fatal("snapshot key endpoint arguments changed")
 			}
 
 			return endpoint
-		})
+		}})
 		if prepareErr != nil {
 			if err != prepareErr || key != "" || calls != 0 {
 				t.Fatalf("snapshot key preparation failure: %v", err)
 			}
 		} else if err != nil || key != endpoint.String() || calls != 1 {
-			t.Fatalf("snapshot key: %q %v", key, err)
+			t.Fatalf(
+				"snapshot key: %q %v",
+				key,
+				err,
+			)
 		}
 	}
 }

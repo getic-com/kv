@@ -21,7 +21,11 @@ type generationClient interface {
 	SnapshotKey(Secret) (string, error)
 	Close()
 	readSnapshot(context.Context, string) (json.RawMessage, bool, error)
-	writeSnapshot(context.Context, string, json.RawMessage) error
+	writeSnapshot(
+		context.Context,
+		string,
+		json.RawMessage,
+	) error
 }
 
 type generationServices struct {
@@ -30,17 +34,31 @@ type generationServices struct {
 	mkdir  func(string, os.FileMode) error
 }
 
-func Generate(ctx context.Context, cfg Config, providers []Provider) error {
-	return generateWith(ctx, cfg, providers, generationServices{
-		client: func(cfg Config) (generationClient, error) {
-			return New(cfg)
+func Generate(
+	ctx context.Context,
+	cfg Config,
+	providers []Provider,
+) error {
+	return generateWith(
+		ctx,
+		cfg,
+		providers,
+		generationServices{
+			client: func(cfg Config) (generationClient, error) {
+				return New(cfg)
+			},
+			decode: query.DecodeResponse,
+			mkdir:  os.MkdirAll,
 		},
-		decode: query.DecodeResponse,
-		mkdir:  os.MkdirAll,
-	})
+	)
 }
 
-func generateWith(ctx context.Context, cfg Config, providers []Provider, services generationServices) error {
+func generateWith(
+	ctx context.Context,
+	cfg Config,
+	providers []Provider,
+	services generationServices,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -70,11 +88,19 @@ func generateWith(ctx context.Context, cfg Config, providers []Provider, service
 
 	if cfg.Snapshot.Type.IsFile() {
 		if err := services.mkdir(filepath.Dir(cfg.Snapshot.Target), 0700); err != nil {
-			return fmt.Errorf("%w: %w", ErrGenerateSnapshot, err)
+			return fmt.Errorf(
+				"%w: %w",
+				ErrGenerateSnapshot,
+				err,
+			)
 		}
 	}
 
-	return services.saveMissingRecords(ctx, client, records)
+	return services.saveMissingRecords(
+		ctx,
+		client,
+		records,
+	)
 }
 
 func (services generationServices) buildRecords(client generationClient, providers []Provider) (map[string]json.RawMessage, error) {
@@ -118,19 +144,31 @@ func (services generationServices) encodeRecord(record any) (json.RawMessage, er
 
 	contents, err := json.Marshal(response)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrGenerateSnapshot, err)
+		return nil, fmt.Errorf(
+			"%w: %w",
+			ErrGenerateSnapshot,
+			err,
+		)
 	}
 
 	var decoded json.RawMessage
 
 	if err := services.decode(bytes.NewReader(contents), &decoded); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrGenerateSnapshot, err)
+		return nil, fmt.Errorf(
+			"%w: %w",
+			ErrGenerateSnapshot,
+			err,
+		)
 	}
 
 	return contents, nil
 }
 
-func (services generationServices) saveMissingRecords(ctx context.Context, client generationClient, records map[string]json.RawMessage) error {
+func (services generationServices) saveMissingRecords(
+	ctx context.Context,
+	client generationClient,
+	records map[string]json.RawMessage,
+) error {
 	for key, contents := range records {
 		existing, found, err := client.readSnapshot(ctx, key)
 		if err != nil {
@@ -147,7 +185,11 @@ func (services generationServices) saveMissingRecords(ctx context.Context, clien
 			continue
 		}
 
-		if err := client.writeSnapshot(ctx, key, contents); err != nil {
+		if err := client.writeSnapshot(
+			ctx,
+			key,
+			contents,
+		); err != nil {
 			return err
 		}
 	}
@@ -159,6 +201,14 @@ func (c *Client) readSnapshot(ctx context.Context, key string) (json.RawMessage,
 	return c.snapshot.Read(ctx, key)
 }
 
-func (c *Client) writeSnapshot(ctx context.Context, key string, contents json.RawMessage) error {
-	return c.snapshot.Write(ctx, key, contents)
+func (c *Client) writeSnapshot(
+	ctx context.Context,
+	key string,
+	contents json.RawMessage,
+) error {
+	return c.snapshot.Write(
+		ctx,
+		key,
+		contents,
+	)
 }

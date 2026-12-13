@@ -25,15 +25,27 @@ type fileStore struct {
 }
 
 func newFile(cfg Config, isSynthetic bool) (*fileStore, error) {
-	return newFileWith(cfg, isSynthetic, newSnapshotCipher)
+	return newFileWith(
+		cfg,
+		isSynthetic,
+		cipherDependencies{createCipher: newSnapshotCipher},
+	)
 }
 
-func newFileWith(cfg Config, isSynthetic bool, createCipher func([]byte, bool) (cipher.AEAD, error)) (*fileStore, error) {
+type cipherDependencies struct {
+	createCipher func([]byte, bool) (cipher.AEAD, error)
+}
+
+func newFileWith(
+	cfg Config,
+	isSynthetic bool,
+	deps cipherDependencies,
+) (*fileStore, error) {
 	if strings.TrimSpace(cfg.Target) == "" {
 		return nil, ErrMissingTarget
 	}
 
-	encryption, err := createCipher(cfg.EncryptionKey, isSynthetic)
+	encryption, err := deps.createCipher(cfg.EncryptionKey, isSynthetic)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +82,11 @@ func (s *fileStore) Read(ctx context.Context, key string) (json.RawMessage, bool
 	return value, true, nil
 }
 
-func (s *fileStore) Write(ctx context.Context, key string, value json.RawMessage) error {
+func (s *fileStore) Write(
+	ctx context.Context,
+	key string,
+	value json.RawMessage,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -93,13 +109,22 @@ func (s *fileStore) Write(ctx context.Context, key string, value json.RawMessage
 
 	records[key] = value
 
-	contents, err := json.MarshalIndent(records, "", "  ")
+	contents, err := json.MarshalIndent(
+		records,
+		"",
+		"  ",
+	)
 	if err != nil {
 		return &operationError{operation: ErrEncode, cause: err}
 	}
 
 	if s.cipher != nil {
-		contents = s.cipher.Seal(contents[:0], nil, contents, nil)
+		contents = s.cipher.Seal(
+			contents[:0],
+			nil,
+			contents,
+			nil,
+		)
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -120,7 +145,12 @@ func (s *fileStore) load() (map[string]json.RawMessage, error) {
 	}
 
 	if s.cipher != nil {
-		contents, err = s.cipher.Open(contents[:0], nil, contents, nil)
+		contents, err = s.cipher.Open(
+			contents[:0],
+			nil,
+			contents,
+			nil,
+		)
 		if err != nil {
 			return nil, &operationError{operation: ErrDecrypt, cause: err}
 		}

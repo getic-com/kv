@@ -15,7 +15,11 @@ func (*snapshotStorageStub) Read(context.Context, string) (json.RawMessage, bool
 	return nil, false, nil
 }
 
-func (*snapshotStorageStub) Write(context.Context, string, json.RawMessage) error {
+func (*snapshotStorageStub) Write(
+	context.Context,
+	string,
+	json.RawMessage,
+) error {
 	return nil
 }
 
@@ -27,30 +31,42 @@ func TestNew(t *testing.T) {
 
 		calls := 0
 
-		got, err := newWith(cfg, true, func(v Config, isSynthetic bool) (Store, error) {
-			calls++
-			if !reflect.DeepEqual(v, cfg) || !isSynthetic {
-				t.Fatal("arguments changed")
-			}
+		got, err := newWith(
+			cfg,
+			true,
+			snapshotDependencies{create: func(v Config, isSynthetic bool) (Store, error) {
+				calls++
+				if !reflect.DeepEqual(v, cfg) || !isSynthetic {
+					t.Fatal("arguments changed")
+				}
 
-			if fail {
-				return nil, io.ErrUnexpectedEOF
-			}
+				if fail {
+					return nil, io.ErrUnexpectedEOF
+				}
 
-			return storage, nil
-		})
+				return storage, nil
+			}},
+		)
 		if calls != 1 {
 			t.Fatalf("calls=%d", calls)
 		}
 
 		if fail {
 			if got != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
-				t.Fatalf("result=%v %v", got, err)
+				t.Fatalf(
+					"result=%v %v",
+					got,
+					err,
+				)
 			}
 		} else {
 			state, ok := got.(*stateStore)
 			if err != nil || !ok || state.storage != storage || state.state == nil || len(state.state) != 0 {
-				t.Fatalf("result=%+v %v", got, err)
+				t.Fatalf(
+					"result=%+v %v",
+					got,
+					err,
+				)
 			}
 		}
 	}
@@ -79,15 +95,19 @@ func TestNewStorage(t *testing.T) {
 				return storage, nil
 			}
 
-			got, err := newStorageWith(cfg, true, func(v Config, p bool) (Store, error) {
-				files++
+			got, err := newStorageWith(
+				cfg,
+				true,
+				storageDependencies{file: func(v Config, p bool) (Store, error) {
+					files++
 
-				return create(v, p)
-			}, func(v Config, p bool) (Store, error) {
-				redis++
+					return create(v, p)
+				}, redis: func(v Config, p bool) (Store, error) {
+					redis++
 
-				return create(v, p)
-			})
+					return create(v, p)
+				}},
+			)
 
 			wantFiles := 0
 
@@ -101,19 +121,35 @@ func TestNewStorage(t *testing.T) {
 			}
 
 			if files != wantFiles || redis != wantRedis {
-				t.Fatalf("files=%d redis=%d", files, redis)
+				t.Fatalf(
+					"files=%d redis=%d",
+					files,
+					redis,
+				)
 			}
 
 			if kind == Type("unknown") {
 				if got != nil || err != ErrUnsupportedType {
-					t.Fatalf("result=%v %v", got, err)
+					t.Fatalf(
+						"result=%v %v",
+						got,
+						err,
+					)
 				}
 			} else if fail {
 				if got != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
-					t.Fatalf("result=%v %v", got, err)
+					t.Fatalf(
+						"result=%v %v",
+						got,
+						err,
+					)
 				}
 			} else if err != nil || got != storage {
-				t.Fatalf("result=%v %v", got, err)
+				t.Fatalf(
+					"result=%v %v",
+					got,
+					err,
+				)
 			}
 		}
 	}

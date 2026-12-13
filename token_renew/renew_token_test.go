@@ -36,40 +36,58 @@ func TestRenew(t *testing.T) {
 				response.StatusCode = http.StatusForbidden
 			}
 
-			got, err := renewWith(ctx, base, "v2", client, "synthetic", func(c context.Context, h *http.Client, token, method string, u *url.URL) (*http.Response, error) {
-				sends++
-				if c != ctx || h != client || token != "synthetic" || method != http.MethodPost || u == base || u.String() != "https://vault.example/v2/auth/token/renew-self" {
-					t.Fatalf("request arguments: %v %s %s", u, method, token)
-				}
+			got, err := renewWith(
+				ctx,
+				base,
+				"v2",
+				client,
+				"synthetic",
+				resnapshotDependencies{send: func(
+					c context.Context,
+					h *http.Client,
+					token string,
+					method string,
+					u *url.URL,
+				) (*http.Response, error) {
+					sends++
+					if c != ctx || h != client || token != "synthetic" || method != http.MethodPost || u == base || u.String() != "https://vault.example/v2/auth/token/renew-self" {
+						t.Fatalf(
+							"request arguments: %v %s %s",
+							u,
+							method,
+							token,
+						)
+					}
 
-				if stage == "send" {
-					return nil, io.EOF
-				}
+					if stage == "send" {
+						return nil, io.EOF
+					}
 
-				return response, nil
-			}, func(r *http.Response) error {
-				closes++
-				if r != response {
-					t.Fatal("response changed")
-				}
+					return response, nil
+				}, closeBody: func(r *http.Response) error {
+					closes++
+					if r != response {
+						t.Fatal("response changed")
+					}
 
-				if strings.Contains(stage, "close") {
-					return io.ErrClosedPipe
-				}
+					if strings.Contains(stage, "close") {
+						return io.ErrClosedPipe
+					}
 
-				return nil
-			}, func(body io.Reader) (TokenRenewal, error) {
-				decodes++
-				if body != response.Body {
-					t.Fatal("body changed")
-				}
+					return nil
+				}, decode: func(body io.Reader) (TokenRenewal, error) {
+					decodes++
+					if body != response.Body {
+						t.Fatal("body changed")
+					}
 
-				if strings.Contains(stage, "decode") {
-					return TokenRenewal{}, io.ErrUnexpectedEOF
-				}
+					if strings.Contains(stage, "decode") {
+						return TokenRenewal{}, io.ErrUnexpectedEOF
+					}
 
-				return want, nil
-			})
+					return want, nil
+				}},
+			)
 
 			wantCloses := 1
 
@@ -84,12 +102,22 @@ func TestRenew(t *testing.T) {
 			}
 
 			if sends != 1 || closes != wantCloses || decodes != wantDecodes || *base != original {
-				t.Fatalf("sends=%d closes=%d decodes=%d base=%v", sends, closes, decodes, base)
+				t.Fatalf(
+					"sends=%d closes=%d decodes=%d base=%v",
+					sends,
+					closes,
+					decodes,
+					base,
+				)
 			}
 
 			if stage == "success" {
 				if err != nil || got != want {
-					t.Fatalf("result=%+v %v", got, err)
+					t.Fatalf(
+						"result=%+v %v",
+						got,
+						err,
+					)
 				}
 			}
 

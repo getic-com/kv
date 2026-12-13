@@ -16,24 +16,28 @@ func TestSecretPrepare(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			secret := Secret{Path: "selected-path", Version: tc.version}
-			err := secret.prepareWithPath(func(path string) bool {
+			err := secret.prepareWithPath(pathValidation{pathValid: func(path string) bool {
 				if path != secret.Path {
 					t.Fatal("path validator received a different path")
 				}
 
 				return tc.pathValid
-			})
+			}})
 			if err != tc.want || secret.Version != tc.wantVersion || secret.Path != "selected-path" {
-				t.Fatalf("prepared secret: %+v error=%v", secret, err)
+				t.Fatalf(
+					"prepared secret: %+v error=%v",
+					secret,
+					err,
+				)
 			}
 		})
 	}
 }
 
 func TestSecretValidateDoesNotDefaultVersion(t *testing.T) {
-	err := (Secret{Path: "path"}).validateWithPath(func(string) bool {
+	err := (Secret{Path: "path"}).validateWithPath(pathValidation{pathValid: func(string) bool {
 		return true
-	})
+	}})
 	if err != ErrInvalidSecretVersion {
 		t.Fatalf("zero version validation: %v", err)
 	}

@@ -10,15 +10,27 @@ import (
 
 type stateStorageStub struct {
 	read  func(context.Context, string) (json.RawMessage, bool, error)
-	write func(context.Context, string, json.RawMessage) error
+	write func(
+		context.Context,
+		string,
+		json.RawMessage,
+	) error
 }
 
 func (s *stateStorageStub) Read(ctx context.Context, key string) (json.RawMessage, bool, error) {
 	return s.read(ctx, key)
 }
 
-func (s *stateStorageStub) Write(ctx context.Context, key string, value json.RawMessage) error {
-	return s.write(ctx, key, value)
+func (s *stateStorageStub) Write(
+	ctx context.Context,
+	key string,
+	value json.RawMessage,
+) error {
+	return s.write(
+		ctx,
+		key,
+		value,
+	)
 }
 
 func TestStateRead(t *testing.T) {
@@ -60,7 +72,12 @@ func TestStateRead(t *testing.T) {
 			switch stage {
 			case "storage", "cached":
 				if err != nil || !found || string(got) != string(original) {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 
 				got[0] = 'x'
@@ -70,7 +87,12 @@ func TestStateRead(t *testing.T) {
 
 				next, nextFound, nextErr := store.Read(ctx, "key")
 				if nextErr != nil || !nextFound || string(next) != `{"value":1}` {
-					t.Fatalf("cached result=%s %v %v", next, nextFound, nextErr)
+					t.Fatalf(
+						"cached result=%s %v %v",
+						next,
+						nextFound,
+						nextErr,
+					)
 				}
 
 				next[0] = 'y'
@@ -79,7 +101,12 @@ func TestStateRead(t *testing.T) {
 				}
 			case "missing":
 				if err != nil || found || got != nil || len(store.state) != 0 {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			default:
 				want := io.ErrUnexpectedEOF
@@ -88,7 +115,12 @@ func TestStateRead(t *testing.T) {
 				}
 
 				if !errors.Is(err, want) || got != nil || found || len(store.state) != 0 {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			}
 
@@ -119,7 +151,11 @@ func TestStateWrite(t *testing.T) {
 
 			old := json.RawMessage(`{"old":1}`)
 
-			store := &stateStore{state: map[string]json.RawMessage{"key": old}, storage: &stateStorageStub{write: func(c context.Context, key string, v json.RawMessage) error {
+			store := &stateStore{state: map[string]json.RawMessage{"key": old}, storage: &stateStorageStub{write: func(
+				c context.Context,
+				key string,
+				v json.RawMessage,
+			) error {
 				writes++
 				if c != ctx || key != "key" || string(v) != string(value) {
 					t.Fatal("arguments changed")
@@ -132,7 +168,11 @@ func TestStateWrite(t *testing.T) {
 				return nil
 			}}}
 
-			err := store.Write(ctx, "key", value)
+			err := store.Write(
+				ctx,
+				"key",
+				value,
+			)
 
 			wantWrites := 1
 			if stage == "canceled" {
@@ -145,7 +185,11 @@ func TestStateWrite(t *testing.T) {
 
 			if stage == "success" {
 				if err != nil || string(store.state["key"]) != string(value) {
-					t.Fatalf("state=%s error=%v", store.state["key"], err)
+					t.Fatalf(
+						"state=%s error=%v",
+						store.state["key"],
+						err,
+					)
 				}
 
 				value[0] = 'x'
@@ -159,7 +203,11 @@ func TestStateWrite(t *testing.T) {
 				}
 
 				if !errors.Is(err, want) || string(store.state["key"]) != string(old) {
-					t.Fatalf("state=%s error=%v", store.state["key"], err)
+					t.Fatalf(
+						"state=%s error=%v",
+						store.state["key"],
+						err,
+					)
 				}
 			}
 		})

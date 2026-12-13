@@ -10,21 +10,58 @@ import (
 )
 
 type redisPoolStub struct {
-	get func(context.Context, string, string) ([]byte, bool, error)
-	set func(context.Context, string, string, []byte) error
+	get func(
+		context.Context,
+		string,
+		string,
+	) ([]byte, bool, error)
+	set func(
+		context.Context,
+		string,
+		string,
+		[]byte,
+	) error
 }
 
-func (s *redisPoolStub) HGet(ctx context.Context, key, field string) ([]byte, bool, error) {
-	return s.get(ctx, key, field)
+func (s *redisPoolStub) HGet(
+	ctx context.Context,
+	key string,
+	field string,
+) ([]byte, bool, error) {
+	return s.get(
+		ctx,
+		key,
+		field,
+	)
 }
 
-func (s *redisPoolStub) HSet(ctx context.Context, key, field string, value []byte) error {
-	return s.set(ctx, key, field, value)
+func (s *redisPoolStub) HSet(
+	ctx context.Context,
+	key string,
+	field string,
+	value []byte,
+) error {
+	return s.set(
+		ctx,
+		key,
+		field,
+		value,
+	)
 }
 
 type redisCipherStub struct {
-	open func([]byte, []byte, []byte, []byte) ([]byte, error)
-	seal func([]byte, []byte, []byte, []byte) []byte
+	open func(
+		[]byte,
+		[]byte,
+		[]byte,
+		[]byte,
+	) ([]byte, error)
+	seal func(
+		[]byte,
+		[]byte,
+		[]byte,
+		[]byte,
+	) []byte
 }
 
 func (*redisCipherStub) NonceSize() int {
@@ -35,12 +72,32 @@ func (*redisCipherStub) Overhead() int {
 	return 0
 }
 
-func (s *redisCipherStub) Open(dst, nonce, value, data []byte) ([]byte, error) {
-	return s.open(dst, nonce, value, data)
+func (s *redisCipherStub) Open(
+	dst []byte,
+	nonce []byte,
+	value []byte,
+	data []byte,
+) ([]byte, error) {
+	return s.open(
+		dst,
+		nonce,
+		value,
+		data,
+	)
 }
 
-func (s *redisCipherStub) Seal(dst, nonce, value, data []byte) []byte {
-	return s.seal(dst, nonce, value, data)
+func (s *redisCipherStub) Seal(
+	dst []byte,
+	nonce []byte,
+	value []byte,
+	data []byte,
+) []byte {
+	return s.seal(
+		dst,
+		nonce,
+		value,
+		data,
+	)
 }
 
 func TestNewRedis(t *testing.T) {
@@ -61,18 +118,22 @@ func TestNewRedis(t *testing.T) {
 				cfg.RedisPool = nil
 			}
 
-			got, err := newRedisWith(cfg, true, func(key []byte, isSynthetic bool) (cipher.AEAD, error) {
-				calls++
-				if string(key) != "key" || !isSynthetic {
-					t.Fatal("arguments changed")
-				}
+			got, err := newRedisWith(
+				cfg,
+				true,
+				cipherDependencies{createCipher: func(key []byte, isSynthetic bool) (cipher.AEAD, error) {
+					calls++
+					if string(key) != "key" || !isSynthetic {
+						t.Fatal("arguments changed")
+					}
 
-				if stage == "cipher" {
-					return nil, io.ErrUnexpectedEOF
-				}
+					if stage == "cipher" {
+						return nil, io.ErrUnexpectedEOF
+					}
 
-				return encryption, nil
-			})
+					return encryption, nil
+				}},
+			)
 
 			wantCalls := 1
 
@@ -89,7 +150,11 @@ func TestNewRedis(t *testing.T) {
 			}
 
 			if calls != wantCalls || !errors.Is(err, want) {
-				t.Fatalf("calls=%d error=%v", calls, err)
+				t.Fatalf(
+					"calls=%d error=%v",
+					calls,
+					err,
+				)
 			}
 
 			if want != nil {
@@ -116,7 +181,11 @@ func TestRedisRead(t *testing.T) {
 
 			opens := 0
 
-			store := &redisStore{target: "target", pool: &redisPoolStub{get: func(c context.Context, key, field string) ([]byte, bool, error) {
+			store := &redisStore{target: "target", pool: &redisPoolStub{get: func(
+				c context.Context,
+				key string,
+				field string,
+			) ([]byte, bool, error) {
 				gets++
 				if c != ctx || key != "target" || field != "key" {
 					t.Fatal("arguments changed")
@@ -142,7 +211,12 @@ func TestRedisRead(t *testing.T) {
 				return []byte(`{"value":1}`), true, nil
 			}}}
 			if stage == "encrypted" || stage == "decrypt" {
-				store.cipher = &redisCipherStub{open: func(dst, nonce, value, data []byte) ([]byte, error) {
+				store.cipher = &redisCipherStub{open: func(
+					dst []byte,
+					nonce []byte,
+					value []byte,
+					data []byte,
+				) ([]byte, error) {
 					opens++
 					if dst != nil || nonce != nil || data != nil || string(value) != "sealed" {
 						t.Fatal("cipher arguments changed")
@@ -169,17 +243,31 @@ func TestRedisRead(t *testing.T) {
 			}
 
 			if gets != wantGets || opens != wantOpens {
-				t.Fatalf("gets=%d opens=%d", gets, opens)
+				t.Fatalf(
+					"gets=%d opens=%d",
+					gets,
+					opens,
+				)
 			}
 
 			switch stage {
 			case "success", "encrypted":
 				if err != nil || !found || string(got) != `{"value":1}` {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			case "missing", "empty", "null":
 				if err != nil || found || got != nil {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			default:
 				want := ErrDecode
@@ -193,7 +281,12 @@ func TestRedisRead(t *testing.T) {
 				}
 
 				if got != nil || found || !errors.Is(err, want) {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 
 				if stage == "get" && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -226,7 +319,12 @@ func TestRedisWrite(t *testing.T) {
 				value = json.RawMessage("bad")
 			}
 
-			store := &redisStore{target: "target", pool: &redisPoolStub{set: func(c context.Context, key, field string, contents []byte) error {
+			store := &redisStore{target: "target", pool: &redisPoolStub{set: func(
+				c context.Context,
+				key string,
+				field string,
+				contents []byte,
+			) error {
 				sets++
 
 				expected := string(value)
@@ -245,7 +343,12 @@ func TestRedisWrite(t *testing.T) {
 				return nil
 			}}}
 			if stage == "encrypted" {
-				store.cipher = &redisCipherStub{seal: func(dst, nonce, contents, data []byte) []byte {
+				store.cipher = &redisCipherStub{seal: func(
+					dst []byte,
+					nonce []byte,
+					contents []byte,
+					data []byte,
+				) []byte {
 					seals++
 					if dst != nil || nonce != nil || data != nil || string(contents) != string(value) {
 						t.Fatal("cipher arguments changed")
@@ -255,7 +358,11 @@ func TestRedisWrite(t *testing.T) {
 				}}
 			}
 
-			err := store.Write(ctx, "key", value)
+			err := store.Write(
+				ctx,
+				"key",
+				value,
+			)
 
 			wantSets := 1
 			if stage == "invalid" || stage == "canceled" {
@@ -268,7 +375,11 @@ func TestRedisWrite(t *testing.T) {
 			}
 
 			if sets != wantSets || seals != wantSeals {
-				t.Fatalf("sets=%d seals=%d", sets, seals)
+				t.Fatalf(
+					"sets=%d seals=%d",
+					sets,
+					seals,
+				)
 			}
 
 			var want error
@@ -282,7 +393,11 @@ func TestRedisWrite(t *testing.T) {
 			}
 
 			if !errors.Is(err, want) {
-				t.Fatalf("error=%v want=%v", err, want)
+				t.Fatalf(
+					"error=%v want=%v",
+					err,
+					want,
+				)
 			}
 
 			if stage == "set" && !errors.Is(err, io.ErrClosedPipe) {

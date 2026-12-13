@@ -20,9 +20,18 @@ func TestSecretEndpoint(t *testing.T) {
 
 	original := *base
 
-	endpoint := SecretEndpoint(base, "/v1/email/data/", "stage/db", 3)
+	endpoint := SecretEndpoint(
+		base,
+		"/v1/email/data/",
+		"stage/db",
+		3,
+	)
 	if endpoint.String() != "https://vault.example/v1/email/data/stage/db?other=value&version=3" || *base != original || endpoint == base {
-		t.Fatalf("endpoint=%v base=%v", endpoint, base)
+		t.Fatalf(
+			"endpoint=%v base=%v",
+			endpoint,
+			base,
+		)
 	}
 }
 
@@ -55,7 +64,13 @@ func TestSend(t *testing.T) {
 				method = "bad method"
 			}
 
-			got, err := Send(ctx, client, "synthetic", method, endpoint)
+			got, err := Send(
+				ctx,
+				client,
+				"synthetic",
+				method,
+				endpoint,
+			)
 
 			wantCalls := 1
 			if stage == "create" {
@@ -69,7 +84,11 @@ func TestSend(t *testing.T) {
 			switch stage {
 			case "success":
 				if err != nil || got != response {
-					t.Fatalf("result=%v %v", got, err)
+					t.Fatalf(
+						"result=%v %v",
+						got,
+						err,
+					)
 				}
 
 				if err := got.Body.Close(); err != nil {
@@ -77,11 +96,19 @@ func TestSend(t *testing.T) {
 				}
 			case "create":
 				if got != nil || !errors.Is(err, ErrCreateRequest) {
-					t.Fatalf("result=%v %v", got, err)
+					t.Fatalf(
+						"result=%v %v",
+						got,
+						err,
+					)
 				}
 			case "transport":
 				if got != nil || !errors.Is(err, ErrRequest) || !errors.Is(err, io.ErrUnexpectedEOF) {
-					t.Fatalf("result=%v %v", got, err)
+					t.Fatalf(
+						"result=%v %v",
+						got,
+						err,
+					)
 				}
 			}
 		})

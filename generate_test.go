@@ -16,7 +16,11 @@ type generationClientStub struct {
 	key     func(Secret) (string, error)
 	cleanup func()
 	read    func(context.Context, string) (json.RawMessage, bool, error)
-	write   func(context.Context, string, json.RawMessage) error
+	write   func(
+		context.Context,
+		string,
+		json.RawMessage,
+	) error
 }
 
 func (s generationClientStub) SnapshotKey(secret Secret) (string, error) {
@@ -31,8 +35,16 @@ func (s generationClientStub) readSnapshot(ctx context.Context, key string) (jso
 	return s.read(ctx, key)
 }
 
-func (s generationClientStub) writeSnapshot(ctx context.Context, key string, contents json.RawMessage) error {
-	return s.write(ctx, key, contents)
+func (s generationClientStub) writeSnapshot(
+	ctx context.Context,
+	key string,
+	contents json.RawMessage,
+) error {
+	return s.write(
+		ctx,
+		key,
+		contents,
+	)
 }
 
 func TestGenerate(t *testing.T) {
@@ -76,98 +88,107 @@ func TestGenerate(t *testing.T) {
 				}
 			}
 
-			err := generateWith(ctx, cfg, providers, generationServices{
-				client: func(settings Config) (generationClient, error) {
-					clients++
-					if !reflect.DeepEqual(settings, cfg) {
-						t.Fatal("generation client configuration changed")
-					}
-					if scenario == "client" {
-						return nil, io.ErrUnexpectedEOF
-					}
+			err := generateWith(
+				ctx,
+				cfg,
+				providers,
+				generationServices{
+					client: func(settings Config) (generationClient, error) {
+						clients++
+						if !reflect.DeepEqual(settings, cfg) {
+							t.Fatal("generation client configuration changed")
+						}
+						if scenario == "client" {
+							return nil, io.ErrUnexpectedEOF
+						}
 
-					return generationClientStub{
-						key: func(secret Secret) (string, error) {
-							keys++
-							if secret != (Secret{Path: "record", Version: 2}) {
-								t.Fatal("provider selector changed")
-							}
-							if scenario == "key" {
-								return "", io.ErrUnexpectedEOF
-							}
+						return generationClientStub{
+							key: func(secret Secret) (string, error) {
+								keys++
+								if secret != (Secret{Path: "record", Version: 2}) {
+									t.Fatal("provider selector changed")
+								}
+								if scenario == "key" {
+									return "", io.ErrUnexpectedEOF
+								}
 
-							return "selected-key", nil
-						},
-						cleanup: func() {
-							closes++
-						},
-						read: func(got context.Context, key string) (json.RawMessage, bool, error) {
-							reads++
-							if got != ctx || key != "selected-key" || decodes != 1 || cfg.Snapshot.Type == snapshot.TypeFile && directories != 1 {
-								t.Fatal("snapshot lookup ran before generation validation or directory setup")
-							}
-							if scenario == "read" {
-								return nil, false, io.ErrUnexpectedEOF
-							}
-							if scenario == "cached" || scenario == "existing decode" {
-								return json.RawMessage("existing"), true, nil
-							}
+								return "selected-key", nil
+							},
+							cleanup: func() {
+								closes++
+							},
+							read: func(got context.Context, key string) (json.RawMessage, bool, error) {
+								reads++
+								if got != ctx || key != "selected-key" || decodes != 1 || cfg.Snapshot.Type == snapshot.TypeFile && directories != 1 {
+									t.Fatal("snapshot lookup ran before generation validation or directory setup")
+								}
+								if scenario == "read" {
+									return nil, false, io.ErrUnexpectedEOF
+								}
+								if scenario == "cached" || scenario == "existing decode" {
+									return json.RawMessage("existing"), true, nil
+								}
 
-							return nil, false, nil
-						},
-						write: func(got context.Context, key string, contents json.RawMessage) error {
-							writes++
-							if got != ctx || key != "selected-key" || reads != 1 {
-								t.Fatal("snapshot write arguments or order changed")
-							}
-							validateContents(contents)
-							if scenario == "write" {
-								return io.ErrUnexpectedEOF
+								return nil, false, nil
+							},
+							write: func(
+								got context.Context,
+								key string,
+								contents json.RawMessage,
+							) error {
+								writes++
+								if got != ctx || key != "selected-key" || reads != 1 {
+									t.Fatal("snapshot write arguments or order changed")
+								}
+								validateContents(contents)
+								if scenario == "write" {
+									return io.ErrUnexpectedEOF
+								}
+
+								return nil
+							},
+						}, nil
+					},
+					decode: func(body io.Reader, destination any) error {
+						decodes++
+						if _, ok := destination.(*json.RawMessage); !ok {
+							t.Fatal("generation validator destination changed")
+						}
+
+						contents, err := io.ReadAll(body)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if string(contents) == "existing" {
+							if scenario == "existing decode" {
+								return io.ErrClosedPipe
 							}
 
 							return nil
-						},
-					}, nil
-				},
-				decode: func(body io.Reader, destination any) error {
-					decodes++
-					if _, ok := destination.(*json.RawMessage); !ok {
-						t.Fatal("generation validator destination changed")
-					}
-
-					contents, err := io.ReadAll(body)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if string(contents) == "existing" {
-						if scenario == "existing decode" {
-							return io.ErrClosedPipe
+						}
+						validateContents(contents)
+						if scenario == "decode" {
+							return io.ErrUnexpectedEOF
+						}
+						if scenario == "canceled after encoding" {
+							cancel()
 						}
 
 						return nil
-					}
-					validateContents(contents)
-					if scenario == "decode" {
-						return io.ErrUnexpectedEOF
-					}
-					if scenario == "canceled after encoding" {
-						cancel()
-					}
+					},
+					mkdir: func(path string, mode os.FileMode) error {
+						directories++
+						if path != "directory" || mode != 0700 {
+							t.Fatal("snapshot directory or permissions changed")
+						}
+						if scenario == "directory" {
+							return io.ErrUnexpectedEOF
+						}
 
-					return nil
+						return nil
+					},
 				},
-				mkdir: func(path string, mode os.FileMode) error {
-					directories++
-					if path != "directory" || mode != 0700 {
-						t.Fatal("snapshot directory or permissions changed")
-					}
-					if scenario == "directory" {
-						return io.ErrUnexpectedEOF
-					}
-
-					return nil
-				},
-			})
+			)
 			wantErr := error(nil)
 			wantClients, wantCloses, wantKeys, wantDecodes, wantDirectories, wantReads, wantWrites := 1, 1, 1, 1, 1, 1, 1
 			switch scenario {
@@ -207,7 +228,17 @@ func TestGenerate(t *testing.T) {
 				wantDirectories = 0
 			}
 			if !errors.Is(err, wantErr) || clients != wantClients || closes != wantCloses || keys != wantKeys || decodes != wantDecodes || directories != wantDirectories || reads != wantReads || writes != wantWrites {
-				t.Fatalf("generation lifecycle: clients=%d closes=%d keys=%d decodes=%d mkdir=%d reads=%d writes=%d error=%v", clients, closes, keys, decodes, directories, reads, writes, err)
+				t.Fatalf(
+					"generation lifecycle: clients=%d closes=%d keys=%d decodes=%d mkdir=%d reads=%d writes=%d error=%v",
+					clients,
+					closes,
+					keys,
+					decodes,
+					directories,
+					reads,
+					writes,
+					err,
+				)
 			}
 			if (scenario == "decode" || scenario == "directory") && !errors.Is(err, io.ErrUnexpectedEOF) {
 				t.Fatal("generation failure cause lost")
@@ -234,44 +265,59 @@ func TestGeneratePreservesExistingRecords(t *testing.T) {
 	reads := make(map[string]int)
 	writes := make(map[string]json.RawMessage)
 	closes := 0
-	err := generateWith(ctx, Config{IsSynthetic: true, Snapshot: Snapshot{Type: snapshot.TypeRedis}}, providers, generationServices{
-		client: func(Config) (generationClient, error) {
-			return generationClientStub{
-				key: func(secret Secret) (string, error) {
-					return secret.Path, nil
-				},
-				cleanup: func() {
-					closes++
-				},
-				read: func(got context.Context, key string) (json.RawMessage, bool, error) {
-					reads[key]++
-					if got != ctx {
-						t.Fatal("snapshot lookup context changed")
-					}
+	err := generateWith(
+		ctx,
+		Config{IsSynthetic: true, Snapshot: Snapshot{Type: snapshot.TypeRedis}},
+		providers,
+		generationServices{
+			client: func(Config) (generationClient, error) {
+				return generationClientStub{
+					key: func(secret Secret) (string, error) {
+						return secret.Path, nil
+					},
+					cleanup: func() {
+						closes++
+					},
+					read: func(got context.Context, key string) (json.RawMessage, bool, error) {
+						reads[key]++
+						if got != ctx {
+							t.Fatal("snapshot lookup context changed")
+						}
 
-					return json.RawMessage("existing data"), key == "existing", nil
-				},
-				write: func(got context.Context, key string, contents json.RawMessage) error {
-					if got != ctx {
-						t.Fatal("snapshot write context changed")
-					}
-					writes[key] = contents
+						return json.RawMessage("existing data"), key == "existing", nil
+					},
+					write: func(
+						got context.Context,
+						key string,
+						contents json.RawMessage,
+					) error {
+						if got != ctx {
+							t.Fatal("snapshot write context changed")
+						}
+						writes[key] = contents
 
-					return nil
-				},
-			}, nil
-		},
-		decode: func(io.Reader, any) error {
-			return nil
-		},
-		mkdir: func(string, os.FileMode) error {
-			t.Fatal("Redis generation attempted directory creation")
+						return nil
+					},
+				}, nil
+			},
+			decode: func(io.Reader, any) error {
+				return nil
+			},
+			mkdir: func(string, os.FileMode) error {
+				t.Fatal("Redis generation attempted directory creation")
 
-			return io.ErrUnexpectedEOF
+				return io.ErrUnexpectedEOF
+			},
 		},
-	})
+	)
 	if err != nil || closes != 1 || !reflect.DeepEqual(reads, map[string]int{"existing": 1, "missing": 1}) || len(writes) != 1 {
-		t.Fatalf("snapshot merge: reads=%v writes=%v closes=%d error=%v", reads, writes, closes, err)
+		t.Fatalf(
+			"snapshot merge: reads=%v writes=%v closes=%d error=%v",
+			reads,
+			writes,
+			closes,
+			err,
+		)
 	}
 	if _, overwritten := writes["existing"]; overwritten {
 		t.Fatal("existing snapshot record was overwritten")

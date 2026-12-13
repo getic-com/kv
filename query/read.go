@@ -14,16 +14,48 @@ func ReadResponse(
 	token string,
 	endpoint *url.URL,
 ) (contents []byte, resultErr error) {
-	return readResponseWith(ctx, client, token, endpoint, Send, CloseResponseBody)
+	return readResponseWith(
+		ctx,
+		client,
+		token,
+		endpoint,
+		readResponseDependencies{
+			send:      Send,
+			closeBody: CloseResponseBody,
+		},
+	)
 }
 
-func readResponseWith(ctx context.Context, client *http.Client, token string, endpoint *url.URL, send func(context.Context, *http.Client, string, string, *url.URL) (*http.Response, error), closeBody func(*http.Response) error) (contents []byte, resultErr error) {
-	response, err := send(ctx, client, token, http.MethodGet, endpoint)
+type readResponseDependencies struct {
+	send func(
+		context.Context,
+		*http.Client,
+		string,
+		string,
+		*url.URL,
+	) (*http.Response, error)
+	closeBody func(*http.Response) error
+}
+
+func readResponseWith(
+	ctx context.Context,
+	client *http.Client,
+	token string,
+	endpoint *url.URL,
+	deps readResponseDependencies,
+) (contents []byte, resultErr error) {
+	response, err := deps.send(
+		ctx,
+		client,
+		token,
+		http.MethodGet,
+		endpoint,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
-		resultErr = errors.Join(resultErr, closeBody(response))
+		resultErr = errors.Join(resultErr, deps.closeBody(response))
 	}()
 
 	if response.StatusCode != http.StatusOK {

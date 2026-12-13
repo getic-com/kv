@@ -13,7 +13,11 @@ func TestNewSnapshotCipher(t *testing.T) {
 			encryption, err := newSnapshotCipher(key, isSynthetic)
 			if isSynthetic {
 				if err != nil || encryption != nil {
-					t.Fatalf("development cipher=%v error=%v", encryption, err)
+					t.Fatalf(
+						"development cipher=%v error=%v",
+						encryption,
+						err,
+					)
 				}
 
 				continue
@@ -21,14 +25,23 @@ func TestNewSnapshotCipher(t *testing.T) {
 
 			if size != 32 {
 				if err != ErrInvalidKey || encryption != nil {
-					t.Fatalf("size=%d cipher=%v error=%v", size, encryption, err)
+					t.Fatalf(
+						"size=%d cipher=%v error=%v",
+						size,
+						encryption,
+						err,
+					)
 				}
 
 				continue
 			}
 
 			if err != nil || encryption == nil {
-				t.Fatalf("cipher=%v error=%v", encryption, err)
+				t.Fatalf(
+					"cipher=%v error=%v",
+					encryption,
+					err,
+				)
 			}
 
 			if encryption.NonceSize() != 0 {
@@ -37,16 +50,35 @@ func TestNewSnapshotCipher(t *testing.T) {
 
 			plaintext := []byte("synthetic-record")
 
-			encrypted := encryption.Seal(nil, nil, plaintext, nil)
+			encrypted := encryption.Seal(
+				nil,
+				nil,
+				plaintext,
+				nil,
+			)
 
-			restored, err := encryption.Open(nil, nil, encrypted, nil)
+			restored, err := encryption.Open(
+				nil,
+				nil,
+				encrypted,
+				nil,
+			)
 			if err != nil || !bytes.Equal(restored, plaintext) || bytes.Equal(encrypted, plaintext) {
-				t.Fatalf("roundtrip=%q error=%v", restored, err)
+				t.Fatalf(
+					"roundtrip=%q error=%v",
+					restored,
+					err,
+				)
 			}
 
 			encrypted[len(encrypted)-1] ^= 1
 
-			if _, err := encryption.Open(nil, nil, encrypted, nil); err == nil {
+			if _, err := encryption.Open(
+				nil,
+				nil,
+				encrypted,
+				nil,
+			); err == nil {
 				t.Fatal("modified ciphertext accepted")
 			}
 		}

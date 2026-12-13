@@ -61,7 +61,11 @@ func TestDecodeResponse(t *testing.T) {
 
 			err := DecodeResponse(strings.NewReader(tc.body), &destination)
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("error=%v want=%v", err, tc.want)
+				t.Fatalf(
+					"error=%v want=%v",
+					err,
+					tc.want,
+				)
 			}
 
 			if tc.want == nil && destination.Value != "selected" {
@@ -90,7 +94,11 @@ func TestDecodeRecord(t *testing.T) {
 		var destination any
 
 		if err := decodeRecord(json.RawMessage(contents), &destination); err != ErrInvalidRecord {
-			t.Fatalf("decodeRecord(%q)=%v", contents, err)
+			t.Fatalf(
+				"decodeRecord(%q)=%v",
+				contents,
+				err,
+			)
 		}
 	}
 

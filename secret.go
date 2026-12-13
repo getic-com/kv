@@ -8,23 +8,23 @@ type Secret struct {
 }
 
 func (s *Secret) prepare() error {
-	return s.prepareWithPath(validPath)
+	return s.prepareWithPath(pathValidation{pathValid: validPath})
 }
 
-func (s *Secret) prepareWithPath(pathValid func(string) bool) error {
+func (s *Secret) prepareWithPath(deps pathValidation) error {
 	if s.Version == 0 {
 		s.Version = DefaultSecretVersion
 	}
 
-	return s.validateWithPath(pathValid)
+	return s.validateWithPath(deps)
 }
 
 func (s Secret) validate() error {
-	return s.validateWithPath(validPath)
+	return s.validateWithPath(pathValidation{pathValid: validPath})
 }
 
-func (s Secret) validateWithPath(pathValid func(string) bool) error {
-	if !pathValid(s.Path) {
+func (s Secret) validateWithPath(deps pathValidation) error {
+	if !deps.pathValid(s.Path) {
 		return ErrInvalidSecretPath
 	}
 

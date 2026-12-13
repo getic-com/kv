@@ -24,22 +24,26 @@ type Config struct {
 type Snapshot = snapshot.Config
 
 func (cfg *Config) prepare() (*url.URL, error) {
-	return cfg.prepareWithPath(validPath)
+	return cfg.prepareWithPath(pathValidation{pathValid: validPath})
 }
 
-func (cfg *Config) prepareWithPath(pathValid func(string) bool) (*url.URL, error) {
+type pathValidation struct {
+	pathValid func(string) bool
+}
+
+func (cfg *Config) prepareWithPath(deps pathValidation) (*url.URL, error) {
 	if cfg.APIVersion == "" {
 		cfg.APIVersion = DefaultAPIVersion
 	}
 
-	return cfg.validateWithPath(pathValid)
+	return cfg.validateWithPath(deps)
 }
 
 func (cfg Config) validate() (*url.URL, error) {
-	return cfg.validateWithPath(validPath)
+	return cfg.validateWithPath(pathValidation{pathValid: validPath})
 }
 
-func (cfg Config) validateWithPath(pathValid func(string) bool) (*url.URL, error) {
+func (cfg Config) validateWithPath(deps pathValidation) (*url.URL, error) {
 	origin, err := url.Parse(cfg.Address)
 	if err != nil {
 		return nil, &operationError{operation: ErrInvalidAddress, cause: err}
@@ -53,11 +57,11 @@ func (cfg Config) validateWithPath(pathValid func(string) bool) (*url.URL, error
 		return nil, ErrInvalidToken
 	}
 
-	if !pathValid(cfg.KVStore) || cfg.Timeout <= 0 {
+	if !deps.pathValid(cfg.KVStore) || cfg.Timeout <= 0 {
 		return nil, ErrInvalidConfig
 	}
 
-	if !pathValid(cfg.APIVersion) || strings.Contains(cfg.APIVersion, "/") {
+	if !deps.pathValid(cfg.APIVersion) || strings.Contains(cfg.APIVersion, "/") {
 		return nil, ErrInvalidAPIVersion
 	}
 

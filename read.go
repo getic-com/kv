@@ -18,18 +18,45 @@ type syntheticProvider interface {
 
 type readOperations struct {
 	prepare  func(*Secret) error
-	endpoint func(*url.URL, string, string, int) *url.URL
-	decode   func(io.Reader, any) error
-	fetch    func(context.Context, *http.Client, string, *url.URL) ([]byte, error)
+	endpoint func(
+		*url.URL,
+		string,
+		string,
+		int,
+	) *url.URL
+	decode func(io.Reader, any) error
+	fetch  func(
+		context.Context,
+		*http.Client,
+		string,
+		*url.URL,
+	) ([]byte, error)
 }
 
-func (c *Client) Read(ctx context.Context, secret Secret, destination any) error {
-	return c.readWith(ctx, secret, destination, readOperations{
-		prepare: (*Secret).prepare, endpoint: query.SecretEndpoint, decode: query.DecodeResponse, fetch: query.ReadResponse,
-	})
+func (c *Client) Read(
+	ctx context.Context,
+	secret Secret,
+	destination any,
+) error {
+	return c.readWith(
+		ctx,
+		secret,
+		destination,
+		readOperations{
+			prepare:  (*Secret).prepare,
+			endpoint: query.SecretEndpoint,
+			decode:   query.DecodeResponse,
+			fetch:    query.ReadResponse,
+		},
+	)
 }
 
-func (c *Client) readWith(ctx context.Context, secret Secret, destination any, operations readOperations) error {
+func (c *Client) readWith(
+	ctx context.Context,
+	secret Secret,
+	destination any,
+	operations readOperations,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -38,7 +65,12 @@ func (c *Client) readWith(ctx context.Context, secret Secret, destination any, o
 		return err
 	}
 
-	endpoint := operations.endpoint(c.base, c.dataPath, secret.Path, secret.Version)
+	endpoint := operations.endpoint(
+		c.base,
+		c.dataPath,
+		secret.Path,
+		secret.Version,
+	)
 
 	key := endpoint.String()
 	contents, found, err := c.snapshot.Read(ctx, key)
@@ -53,7 +85,12 @@ func (c *Client) readWith(ctx context.Context, secret Secret, destination any, o
 	if c.isSynthetic {
 		contents, err = encodeSyntheticRecord(secret, destination)
 	} else {
-		contents, err = operations.fetch(ctx, c.http, c.token, endpoint)
+		contents, err = operations.fetch(
+			ctx,
+			c.http,
+			c.token,
+			endpoint,
+		)
 	}
 	if err != nil {
 		return err
@@ -63,13 +100,21 @@ func (c *Client) readWith(ctx context.Context, secret Secret, destination any, o
 		return err
 	}
 
-	return c.snapshot.Write(ctx, key, contents)
+	return c.snapshot.Write(
+		ctx,
+		key,
+		contents,
+	)
 }
 
 func encodeSyntheticRecord(secret Secret, destination any) ([]byte, error) {
 	source, ok := destination.(syntheticProvider)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrSnapshotRecordMissing, secret.Path)
+		return nil, fmt.Errorf(
+			"%w: %s",
+			ErrSnapshotRecordMissing,
+			secret.Path,
+		)
 	}
 
 	response := struct {
@@ -82,20 +127,39 @@ func encodeSyntheticRecord(secret Secret, destination any) ([]byte, error) {
 
 	contents, err := json.Marshal(response)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrEncodeSynthetic, err)
+		return nil, fmt.Errorf(
+			"%w: %w",
+			ErrEncodeSynthetic,
+			err,
+		)
 	}
 
 	return contents, nil
 }
 
 func (c *Client) SnapshotKey(secret Secret) (string, error) {
-	return c.snapshotKeyWith(secret, (*Secret).prepare, query.SecretEndpoint)
+	return c.snapshotKeyWith(secret, snapshotKeyDependencies{prepare: (*Secret).prepare, endpoint: query.SecretEndpoint})
 }
 
-func (c *Client) snapshotKeyWith(secret Secret, prepare func(*Secret) error, endpoint func(*url.URL, string, string, int) *url.URL) (string, error) {
-	if err := prepare(&secret); err != nil {
+type snapshotKeyDependencies struct {
+	prepare  func(*Secret) error
+	endpoint func(
+		*url.URL,
+		string,
+		string,
+		int,
+	) *url.URL
+}
+
+func (c *Client) snapshotKeyWith(secret Secret, deps snapshotKeyDependencies) (string, error) {
+	if err := deps.prepare(&secret); err != nil {
 		return "", err
 	}
 
-	return endpoint(c.base, c.dataPath, secret.Path, secret.Version).String(), nil
+	return deps.endpoint(
+		c.base,
+		c.dataPath,
+		secret.Path,
+		secret.Version,
+	).String(), nil
 }

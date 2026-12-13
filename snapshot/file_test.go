@@ -12,8 +12,18 @@ import (
 )
 
 type fileCipherStub struct {
-	open func([]byte, []byte, []byte, []byte) ([]byte, error)
-	seal func([]byte, []byte, []byte, []byte) []byte
+	open func(
+		[]byte,
+		[]byte,
+		[]byte,
+		[]byte,
+	) ([]byte, error)
+	seal func(
+		[]byte,
+		[]byte,
+		[]byte,
+		[]byte,
+	) []byte
 }
 
 func (*fileCipherStub) NonceSize() int {
@@ -24,12 +34,32 @@ func (*fileCipherStub) Overhead() int {
 	return 0
 }
 
-func (s *fileCipherStub) Open(dst, nonce, value, data []byte) ([]byte, error) {
-	return s.open(dst, nonce, value, data)
+func (s *fileCipherStub) Open(
+	dst []byte,
+	nonce []byte,
+	value []byte,
+	data []byte,
+) ([]byte, error) {
+	return s.open(
+		dst,
+		nonce,
+		value,
+		data,
+	)
 }
 
-func (s *fileCipherStub) Seal(dst, nonce, value, data []byte) []byte {
-	return s.seal(dst, nonce, value, data)
+func (s *fileCipherStub) Seal(
+	dst []byte,
+	nonce []byte,
+	value []byte,
+	data []byte,
+) []byte {
+	return s.seal(
+		dst,
+		nonce,
+		value,
+		data,
+	)
 }
 
 func TestNewFile(t *testing.T) {
@@ -44,18 +74,22 @@ func TestNewFile(t *testing.T) {
 
 			calls := 0
 
-			got, err := newFileWith(cfg, true, func(key []byte, isSynthetic bool) (cipher.AEAD, error) {
-				calls++
-				if string(key) != "key" || !isSynthetic {
-					t.Fatal("arguments changed")
-				}
+			got, err := newFileWith(
+				cfg,
+				true,
+				cipherDependencies{createCipher: func(key []byte, isSynthetic bool) (cipher.AEAD, error) {
+					calls++
+					if string(key) != "key" || !isSynthetic {
+						t.Fatal("arguments changed")
+					}
 
-				if stage == "cipher" {
-					return nil, io.ErrUnexpectedEOF
-				}
+					if stage == "cipher" {
+						return nil, io.ErrUnexpectedEOF
+					}
 
-				return encryption, nil
-			})
+					return encryption, nil
+				}},
+			)
 
 			var want error
 
@@ -70,7 +104,11 @@ func TestNewFile(t *testing.T) {
 			}
 
 			if calls != wantCalls || !errors.Is(err, want) {
-				t.Fatalf("calls=%d error=%v", calls, err)
+				t.Fatalf(
+					"calls=%d error=%v",
+					calls,
+					err,
+				)
 			}
 
 			if want != nil {
@@ -118,13 +156,21 @@ func TestFileRead(t *testing.T) {
 			case "read error":
 				target = filepath.Join(target, "child")
 			default:
-				if err := os.WriteFile(target, contents, mode); err != nil {
+				if err := os.WriteFile(
+					target,
+					contents,
+					mode,
+				); err != nil {
 					t.Fatal(err)
 				}
 			}
 
 			if stage == "read error" {
-				if err := os.WriteFile(filepath.Dir(target), nil, 0600); err != nil {
+				if err := os.WriteFile(
+					filepath.Dir(target),
+					nil,
+					0600,
+				); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -139,7 +185,12 @@ func TestFileRead(t *testing.T) {
 
 			opens := 0
 			if stage == "encrypted" || stage == "decrypt" || stage == "canceled after load" {
-				store.cipher = &fileCipherStub{open: func(dst, nonce, value, data []byte) ([]byte, error) {
+				store.cipher = &fileCipherStub{open: func(
+					dst []byte,
+					nonce []byte,
+					value []byte,
+					data []byte,
+				) ([]byte, error) {
 					opens++
 					if store.mu.TryLock() {
 						store.mu.Unlock()
@@ -166,11 +217,21 @@ func TestFileRead(t *testing.T) {
 			switch stage {
 			case "success", "encrypted":
 				if err != nil || !found || string(got) != `{"value":1}` {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			case "missing file", "missing key", "null value", "empty file":
 				if err != nil || found || got != nil {
-					t.Fatalf("result=%s %v %v", got, found, err)
+					t.Fatalf(
+						"result=%s %v %v",
+						got,
+						found,
+						err,
+					)
 				}
 			default:
 				want := ErrDecode
@@ -186,7 +247,13 @@ func TestFileRead(t *testing.T) {
 				}
 
 				if got != nil || found || !errors.Is(err, want) {
-					t.Fatalf("result=%s %v %v want=%v", got, found, err, want)
+					t.Fatalf(
+						"result=%s %v %v want=%v",
+						got,
+						found,
+						err,
+						want,
+					)
 				}
 
 				if stage == "decrypt" && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -232,7 +299,11 @@ func TestFileWrite(t *testing.T) {
 				original = []byte("sealed")
 			}
 
-			if err := os.WriteFile(target, original, 0600); err != nil {
+			if err := os.WriteFile(
+				target,
+				original,
+				0600,
+			); err != nil {
 				t.Fatal(err)
 			}
 
@@ -251,7 +322,12 @@ func TestFileWrite(t *testing.T) {
 
 			seals := 0
 			if stage == "encrypted" || stage == "canceled after load" {
-				store.cipher = &fileCipherStub{open: func(dst, nonce, contents, data []byte) ([]byte, error) {
+				store.cipher = &fileCipherStub{open: func(
+					dst []byte,
+					nonce []byte,
+					contents []byte,
+					data []byte,
+				) ([]byte, error) {
 					if store.mu.TryRLock() {
 						store.mu.RUnlock()
 						t.Fatal("write lock not held")
@@ -266,7 +342,12 @@ func TestFileWrite(t *testing.T) {
 					}
 
 					return []byte(`{"other":{"keep":1},"key":{"old":1}}`), nil
-				}, seal: func(dst, nonce, contents, data []byte) []byte {
+				}, seal: func(
+					dst []byte,
+					nonce []byte,
+					contents []byte,
+					data []byte,
+				) []byte {
 					seals++
 
 					var records map[string]map[string]int
@@ -287,7 +368,11 @@ func TestFileWrite(t *testing.T) {
 				}}
 			}
 
-			err = store.Write(ctx, "key", value)
+			err = store.Write(
+				ctx,
+				"key",
+				value,
+			)
 
 			var want error
 			switch stage {
@@ -300,7 +385,11 @@ func TestFileWrite(t *testing.T) {
 			}
 
 			if !errors.Is(err, want) {
-				t.Fatalf("error=%v want=%v", err, want)
+				t.Fatalf(
+					"error=%v want=%v",
+					err,
+					want,
+				)
 			}
 
 			contents, err := os.ReadFile(target)
@@ -321,7 +410,11 @@ func TestFileWrite(t *testing.T) {
 				}
 			case "encrypted":
 				if string(contents) != "new-sealed" || seals != 1 {
-					t.Fatalf("contents=%s seals=%d", contents, seals)
+					t.Fatalf(
+						"contents=%s seals=%d",
+						contents,
+						seals,
+					)
 				}
 			default:
 				if string(contents) != string(original) {
@@ -363,7 +456,11 @@ func TestFileSave(t *testing.T) {
 			if stage == "create" {
 				parent := filepath.Join(directory, "blocked")
 
-				if err := os.WriteFile(parent, nil, 0600); err != nil {
+				if err := os.WriteFile(
+					parent,
+					nil,
+					0600,
+				); err != nil {
 					t.Fatal(err)
 				}
 
@@ -389,7 +486,11 @@ func TestFileSave(t *testing.T) {
 			}
 
 			if !errors.Is(err, want) {
-				t.Fatalf("error=%v want=%v", err, want)
+				t.Fatalf(
+					"error=%v want=%v",
+					err,
+					want,
+				)
 			}
 
 			if stage == "success" {

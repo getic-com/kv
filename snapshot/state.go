@@ -39,7 +39,11 @@ func (s *stateStore) Read(ctx context.Context, key string) (json.RawMessage, boo
 	return value, true, nil
 }
 
-func (s *stateStore) Write(ctx context.Context, key string, value json.RawMessage) error {
+func (s *stateStore) Write(
+	ctx context.Context,
+	key string,
+	value json.RawMessage,
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -47,7 +51,11 @@ func (s *stateStore) Write(ctx context.Context, key string, value json.RawMessag
 		return err
 	}
 
-	if err := s.storage.Write(ctx, key, value); err != nil {
+	if err := s.storage.Write(
+		ctx,
+		key,
+		value,
+	); err != nil {
 		return err
 	}
 

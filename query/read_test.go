@@ -38,29 +38,41 @@ func TestReadResponse(t *testing.T) {
 				response.Body = io.NopCloser(responseReadFailure{})
 			}
 
-			got, err := readResponseWith(ctx, client, "synthetic", endpoint, func(c context.Context, h *http.Client, token, method string, u *url.URL) (*http.Response, error) {
-				sends++
-				if c != ctx || h != client || token != "synthetic" || method != http.MethodGet || u != endpoint {
-					t.Fatal("arguments changed")
-				}
+			got, err := readResponseWith(
+				ctx,
+				client,
+				"synthetic",
+				endpoint,
+				readResponseDependencies{send: func(
+					c context.Context,
+					h *http.Client,
+					token string,
+					method string,
+					u *url.URL,
+				) (*http.Response, error) {
+					sends++
+					if c != ctx || h != client || token != "synthetic" || method != http.MethodGet || u != endpoint {
+						t.Fatal("arguments changed")
+					}
 
-				if stage == "send" {
-					return nil, io.EOF
-				}
+					if stage == "send" {
+						return nil, io.EOF
+					}
 
-				return response, nil
-			}, func(r *http.Response) error {
-				closes++
-				if r != response {
-					t.Fatal("response changed")
-				}
+					return response, nil
+				}, closeBody: func(r *http.Response) error {
+					closes++
+					if r != response {
+						t.Fatal("response changed")
+					}
 
-				if strings.Contains(stage, "close") {
-					return io.ErrClosedPipe
-				}
+					if strings.Contains(stage, "close") {
+						return io.ErrClosedPipe
+					}
 
-				return nil
-			})
+					return nil
+				}},
+			)
 
 			wantClose := 1
 			if stage == "send" {
@@ -68,28 +80,48 @@ func TestReadResponse(t *testing.T) {
 			}
 
 			if sends != 1 || closes != wantClose {
-				t.Fatalf("sends=%d closes=%d", sends, closes)
+				t.Fatalf(
+					"sends=%d closes=%d",
+					sends,
+					closes,
+				)
 			}
 
 			if stage == "success" {
 				if err != nil || string(got) != "selected" {
-					t.Fatalf("result=%q %v", got, err)
+					t.Fatalf(
+						"result=%q %v",
+						got,
+						err,
+					)
 				}
 			}
 
 			if stage == "send" && (!errors.Is(err, io.EOF) || got != nil) {
-				t.Fatalf("result=%q %v", got, err)
+				t.Fatalf(
+					"result=%q %v",
+					got,
+					err,
+				)
 			}
 
 			if strings.Contains(stage, "status") {
 				var status *HTTPError
 				if !errors.As(err, &status) || status.StatusCode != http.StatusForbidden || got != nil {
-					t.Fatalf("result=%q %v", got, err)
+					t.Fatalf(
+						"result=%q %v",
+						got,
+						err,
+					)
 				}
 			}
 
 			if strings.Contains(stage, "read") && (!errors.Is(err, ErrReadResponse) || !errors.Is(err, io.ErrUnexpectedEOF) || got != nil) {
-				t.Fatalf("result=%q %v", got, err)
+				t.Fatalf(
+					"result=%q %v",
+					got,
+					err,
+				)
 			}
 
 			if strings.Contains(stage, "close") && !errors.Is(err, io.ErrClosedPipe) {
